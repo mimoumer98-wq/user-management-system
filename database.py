@@ -1,6 +1,11 @@
 from pymongo import MongoClient, ASCENDING
-from pymongo.errors import ConnectionFailure, DuplicateKeyError, ServerSelectionTimeoutError
+from pymongo.errors import (
+    ConnectionFailure, DuplicateKeyError,
+    ServerSelectionTimeoutError, NetworkTimeout, AutoReconnect,
+)
 from bson import ObjectId
+
+_DB_ERR = "Lost connection to MongoDB.\nMake sure MongoDB is running and try again."
 
 
 class Database:
@@ -29,21 +34,32 @@ class Database:
             return str(result.inserted_id)
         except DuplicateKeyError:
             raise ValueError("A user with this phone number already exists.")
+        except (ConnectionFailure, ServerSelectionTimeoutError,
+                NetworkTimeout, AutoReconnect):
+            raise ConnectionError(_DB_ERR)
 
     def get_all_users(self):
-        return list(self.users.find().sort("last_name", ASCENDING))
+        try:
+            return list(self.users.find().sort("last_name", ASCENDING))
+        except (ConnectionFailure, ServerSelectionTimeoutError,
+                NetworkTimeout, AutoReconnect):
+            raise ConnectionError(_DB_ERR)
 
     def search_users(self, query):
         regex = {"$regex": query, "$options": "i"}
-        return list(self.users.find({
-            "$or": [
-                {"first_name": regex},
-                {"last_name": regex},
-                {"birth_date": regex},
-                {"birth_place": regex},
-                {"phone_number": regex},
-            ]
-        }))
+        try:
+            return list(self.users.find({
+                "$or": [
+                    {"first_name": regex},
+                    {"last_name": regex},
+                    {"birth_date": regex},
+                    {"birth_place": regex},
+                    {"phone_number": regex},
+                ]
+            }))
+        except (ConnectionFailure, ServerSelectionTimeoutError,
+                NetworkTimeout, AutoReconnect):
+            raise ConnectionError(_DB_ERR)
 
     def update_user(self, user_id, data):
         try:
@@ -54,10 +70,17 @@ class Database:
             return result.modified_count > 0
         except DuplicateKeyError:
             raise ValueError("A user with this phone number already exists.")
+        except (ConnectionFailure, ServerSelectionTimeoutError,
+                NetworkTimeout, AutoReconnect):
+            raise ConnectionError(_DB_ERR)
 
     def delete_user(self, user_id):
-        result = self.users.delete_one({"_id": ObjectId(user_id)})
-        return result.deleted_count > 0
+        try:
+            result = self.users.delete_one({"_id": ObjectId(user_id)})
+            return result.deleted_count > 0
+        except (ConnectionFailure, ServerSelectionTimeoutError,
+                NetworkTimeout, AutoReconnect):
+            raise ConnectionError(_DB_ERR)
 
     def close(self):
         if self.client:

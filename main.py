@@ -258,7 +258,7 @@ class UserManagementApp:
     # ── Validation ────────────────────────────────────────────────────────────
 
     def _validate(self):
-        data = {key: self._get_field(key) for key, *_ in FIELDS}
+        data = {key: self._get_field(key) for _lbl, key, _ph in FIELDS}
 
         for label, key, _ in FIELDS:
             if not data[key]:
@@ -299,9 +299,12 @@ class UserManagementApp:
             self.status_var.set("User added successfully.")
             messagebox.showinfo("Success", "User added successfully!")
         except ValueError as e:
-            messagebox.showerror("Duplicate Entry", str(e))
+            messagebox.showerror("Duplicate Phone Number", str(e))
+        except ConnectionError as e:
+            messagebox.showerror("Database Unreachable", str(e))
+            self.status_var.set("Database connection lost.")
         except Exception as e:
-            messagebox.showerror("Error", f"Unexpected error:\n{e}")
+            messagebox.showerror("Unexpected Error", str(e))
 
     def update_user(self):
         if not self.selected_id:
@@ -319,9 +322,12 @@ class UserManagementApp:
             else:
                 messagebox.showwarning("No Change", "No changes were saved.")
         except ValueError as e:
-            messagebox.showerror("Duplicate Entry", str(e))
+            messagebox.showerror("Duplicate Phone Number", str(e))
+        except ConnectionError as e:
+            messagebox.showerror("Database Unreachable", str(e))
+            self.status_var.set("Database connection lost.")
         except Exception as e:
-            messagebox.showerror("Error", f"Unexpected error:\n{e}")
+            messagebox.showerror("Unexpected Error", str(e))
 
     def delete_user(self):
         if not self.selected_id:
@@ -342,16 +348,25 @@ class UserManagementApp:
                     messagebox.showinfo("Deleted", "User deleted successfully.")
                 else:
                     messagebox.showerror("Error", "User not found in database.")
+            except ConnectionError as e:
+                messagebox.showerror("Database Unreachable", str(e))
+                self.status_var.set("Database connection lost.")
             except Exception as e:
-                messagebox.showerror("Error", f"Unexpected error:\n{e}")
+                messagebox.showerror("Unexpected Error", str(e))
 
     # ── Table helpers ─────────────────────────────────────────────────────────
 
     def load_users(self, users=None):
         for row in self.tree.get_children():
             self.tree.delete(row)
-        if users is None:
-            users = self.db.get_all_users()
+        try:
+            if users is None:
+                users = self.db.get_all_users()
+        except ConnectionError as e:
+            messagebox.showerror("Database Unreachable", str(e))
+            self.status_var.set("Database connection lost.")
+            self.count_var.set("? users")
+            return
         for i, user in enumerate(users):
             tag = "odd" if i % 2 else "even"
             self.tree.insert("", tk.END,
@@ -368,7 +383,13 @@ class UserManagementApp:
 
     def _on_search(self):
         q = self.search_var.get().strip()
-        self.load_users(self.db.search_users(q) if q else None)
+        try:
+            results = self.db.search_users(q) if q else None
+        except ConnectionError as e:
+            messagebox.showerror("Database Unreachable", str(e))
+            self.status_var.set("Database connection lost.")
+            return
+        self.load_users(results)
 
     def _on_select(self, _event=None):
         sel = self.tree.selection()
